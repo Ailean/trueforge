@@ -45,7 +45,8 @@ export function toUiModelProvider(provider: TrueForgeApi.ConfiguredModelProvider
     id: name,
     type: manifest.type,
     name,
-    ...(manifest.baseUrl === undefined ? {} : { baseUrl: manifest.baseUrl }),
+    // TODO (chiragjn): Model this better
+    ...(!('baseUrl' in manifest) || manifest.baseUrl === undefined ? {} : { baseUrl: manifest.baseUrl }),
     models: manifest.models.map(toUiModelEntry),
   };
 }
@@ -101,6 +102,7 @@ export function toHarnessModelProvider(req: {
       ...(req.apiKey === '' ? {} : { auth: { apiKey: req.apiKey } }),
     };
   } else if (req.type === 'truefoundry') {
+    // TODO (chiragjn): Model this better
     return { type: req.type, models };
   }
   const auth = { apiKey: req.apiKey };
@@ -137,6 +139,11 @@ export function createModelProviderCatalog(
     const existing = listed.data.find(provider => provider.name === req.id);
     if (existing === undefined) {
       throw new Error(`Model provider "${req.id}" not found`);
+    }
+    if (existing.manifest.type === 'truefoundry') {
+      // TODO (chiragjn): Model this better
+      // no auth to resolve since this is token passthrough
+      return '';
     }
     return existing.manifest.auth?.apiKey ?? '';
   }

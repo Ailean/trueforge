@@ -310,6 +310,8 @@ export interface OIDCConfig {
 export interface SharedServerConfiguration {
   /** Log level. Env: `LOG_LEVEL`. */
   LOG_LEVEL: string;
+  /** Log one line per HTTP request (except `/healthz`). Env: `ACCESS_LOGS`. Default true. */
+  ACCESS_LOGS: boolean;
   /** Node environment. Env: `NODE_ENV`. */
   NODE_ENV: string | undefined;
   /** HTTP port the server listens on. Env: `PORT`. */
@@ -516,6 +518,7 @@ const host = getEnv('HOST', { defaultValue: DEFAULT_HOST }) ?? DEFAULT_HOST;
 
 const shared: SharedServerConfiguration = {
   LOG_LEVEL: getEnv('LOG_LEVEL', { defaultValue: 'info' }) ?? 'info',
+  ACCESS_LOGS: parseBoolean({ envKey: 'ACCESS_LOGS', raw: getEnv('ACCESS_LOGS'), defaultValue: true }),
   NODE_ENV: getEnv('NODE_ENV'),
   PORT: port,
   HOST: host,
@@ -637,8 +640,8 @@ export function isOidcConfigured(
 
 export function isTrueFoundryModelRegistryEnabled(
   config: ServerConfiguration = configuration,
-): config is ServerConfiguration & { TRUEFOUNDRY_REGISTRY: TrueFoundryModelRegistryConfig } {
-  return config.TRUEFOUNDRY_REGISTRY !== undefined;
+): config is ServerConfiguration & { TRUEFOUNDRY_CONTROL_PLANE_URL: string } {
+  return config.TRUEFOUNDRY_CONTROL_PLANE_URL !== undefined;
 }
 
 /**

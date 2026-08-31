@@ -27,6 +27,10 @@ export interface ModelProvidersRouterDeps<TTransaction> {
 }
 
 function redactModelProvider(manifest: ModelProviderManifest): ModelProviderManifest {
+  if (manifest.type === 'truefoundry') {
+    // no auth to redact since this is token passthrough
+    return manifest;
+  }
   if (manifest.auth === undefined) {
     return manifest;
   }

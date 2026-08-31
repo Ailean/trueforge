@@ -29,7 +29,7 @@ import { streamSSE } from 'hono/streaming';
 import type { Logger } from 'winston';
 import type { ResolveUserContext, UserContext } from '../auth/identity';
 import { requireAccessToken } from '../auth/middleware';
-import configuration from '../config';
+import configuration, { isTrueFoundryModelRegistryEnabled } from '../config';
 import type { IAgentStore } from '../db/agentStore';
 import type { IMcpServerStore } from '../db/mcpServerStore';
 import { optionalAccessToken, type IModelProviderStore } from '../db/modelProviderStore';
@@ -510,7 +510,7 @@ export function createTurnsRouter(deps: TurnsRouterDeps) {
     }
 
     const abortController = new AbortController();
-    const accessToken = configuration.TRUEFOUNDRY_REGISTRY !== undefined ? requireAccessToken(c) : '';
+    const accessToken = isTrueFoundryModelRegistryEnabled() ? requireAccessToken(c) : '';
     const resolver = createTurnResolver({
       mcpServerStore: deps.mcpServerStore,
       tokenStore: deps.tokenStore,

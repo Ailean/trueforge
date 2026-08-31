@@ -2,11 +2,10 @@ import { extractErrorLogFields } from '@truefoundry/trueforge-core/core';
 import { HTTPException } from 'hono/http-exception';
 import type { Logger } from 'winston';
 
-const SESSION_PATH = '/api/svc/v1/session';
-const INTEGRATIONS_PATH = '/api/svc/v1/provider-integrations?type=model';
-const PROVIDERS_PATH =
-  '/api/svc/v1/provider-accounts/providers?includeInfraProviders=false&includeModelProviders=true&includeMCPProviders=false&includeGuardrailConfigs=false&includeCustomEndpoints=false';
-const INSTALLATIONS_PATH = '/api/svc/v1/llm-gateway/installations';
+const SESSION_PATH = 'api/svc/v1/session';
+const INTEGRATIONS_PATH = 'api/svc/v1/provider-integrations';
+const PROVIDERS_PATH = 'api/svc/v1/provider-accounts/providers';
+const INSTALLATIONS_PATH = 'api/svc/v1/llm-gateway/installations';
 const INTEGRATIONS_PAGE_SIZE = 1000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -31,17 +30,26 @@ function readDataArray(payload: unknown): unknown[] {
   return [];
 }
 
+/** Keep a trailing slash so `new URL(relative, base)` appends instead of replacing the prefix. */
+function controlPlaneBaseUrl(raw: string): URL {
+  const url = new URL(raw);
+  if (!url.pathname.endsWith('/')) {
+    url.pathname += '/';
+  }
+  return url;
+}
+
 export class TrueFoundryControlPlaneClient {
-  readonly #controlPlaneUrl: string;
+  readonly #baseUrl: URL;
   readonly #logger: Logger | undefined;
 
   constructor(input: { controlPlaneUrl: string; logger?: Logger }) {
-    this.#controlPlaneUrl = input.controlPlaneUrl.replace(/\/$/, '');
+    this.#baseUrl = controlPlaneBaseUrl(input.controlPlaneUrl);
     this.#logger = input.logger;
   }
 
   async getSession(accessToken: string): Promise<{ tenantName: string } | undefined> {
-    const payload = await this.#getJson(SESSION_PATH, accessToken);
+    const payload = await this.#getJson(this.#url(SESSION_PATH), accessToken);
     if (!isRecord(payload)) {
       throw new HTTPException(502, { message: 'TrueFoundry session response was not an object' });
     }
@@ -63,9 +71,13 @@ export class TrueFoundryControlPlaneClient {
     const items: unknown[] = [];
     let offset = 0;
     for (;;) {
-      const separator = INTEGRATIONS_PATH.includes('?') ? '&' : '?';
+      this.#logger?.info('Listing provider integrations', { accessToken });
       const payload = await this.#getJson(
-        `${INTEGRATIONS_PATH}${separator}offset=${String(offset)}&limit=${String(INTEGRATIONS_PAGE_SIZE)}`,
+        this.#url(INTEGRATIONS_PATH, {
+          type: 'model',
+          offset: String(offset),
+          limit: String(INTEGRATIONS_PAGE_SIZE),
+        }),
         accessToken,
       );
       const page = readDataArray(payload);
@@ -80,15 +92,33 @@ export class TrueFoundryControlPlaneClient {
   }
 
   listProviderCatalog(accessToken: string): Promise<unknown> {
-    return this.#getJson(PROVIDERS_PATH, accessToken);
+    return this.#getJson(
+      this.#url(PROVIDERS_PATH, {
+        includeInfraProviders: 'false',
+        includeModelProviders: 'true',
+        includeMCPProviders: 'false',
+        includeGuardrailConfigs: 'false',
+        includeCustomEndpoints: 'false',
+      }),
+      accessToken,
+    );
   }
 
   listGatewayInstallations(accessToken: string): Promise<unknown> {
-    return this.#getJson(INSTALLATIONS_PATH, accessToken);
+    return this.#getJson(this.#url(INSTALLATIONS_PATH), accessToken);
   }
 
-  async #getJson(path: string, accessToken: string): Promise<unknown> {
-    const url = `${this.#controlPlaneUrl}${path}`;
+  #url(path: string, search?: Record<string, string>): URL {
+    const url = new URL(path, this.#baseUrl);
+    if (search !== undefined) {
+      for (const [key, value] of Object.entries(search)) {
+        url.searchParams.set(key, value);
+      }
+    }
+    return url;
+  }
+
+  async #getJson(url: URL, accessToken: string): Promise<unknown> {
     let response: Response;
     try {
       response = await fetch(url, {
@@ -99,7 +129,10 @@ export class TrueFoundryControlPlaneClient {
         },
       });
     } catch (error) {
-      this.#logger?.warn('TrueFoundry control plane request failed', { path, ...extractErrorLogFields(error) });
+      this.#logger?.warn('TrueFoundry control plane request failed', {
+        url: url.href,
+        ...extractErrorLogFields(error),
+      });
       throw new HTTPException(502, {
         message: 'TrueFoundry control plane request failed',
         cause: error,
